@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Kéo-Thả Học Máy Tính cho Trẻ em</title>
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Smooth subtle animations */
+    .pop-in { animation: pop 180ms ease-out; }
+    @keyframes pop { from { transform: scale(0.96); opacity:.8 } to { transform: scale(1); opacity:1 } }
+    .shake { animation: shake 250ms ease-in-out; }
+    @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-2px)} 75%{transform:translateX(2px)} }
+    .glow { box-shadow: 0 0 0 3px rgba(59,130,246,.35) inset, 0 6px 18px rgba(2,6,23,.15); }
+    .zone-correct { animation: zoneblink 450ms ease-in-out; }
+    @keyframes zoneblink { 0%{box-shadow:0 0 0 0 rgba(34,197,94,.0)} 50%{box-shadow:0 0 0 6px rgba(34,197,94,.35)} 100%{box-shadow:0 0 0 0 rgba(34,197,94,.0)} }
+    .drag-shadow { box-shadow: 0 10px 24px rgba(2,6,23,.25); }
+    /* High-contrast focus ring */
+    .focus-ring:focus { outline: 3px solid #22c55e; outline-offset: 2px; }
+    /* Canvas background pattern (subtle) */
+    .dots {
+      background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    /* Responsive board: keep aspect and scale zones/items */
+    .board {
+      position: relative;
+      width: 100%;
+      padding-bottom: calc(600 / 900 * 100%); /* 900x600 base => 2:3 */
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .board-inner {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg, #fff, #f7fee7);
+    }
+    /* Visually hide but keep for screen readers */
+    .sr-only-inline { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-amber-50 via-emerald-50 to-sky-50 text-slate-800">
+  <div id="app" class="max-w-7xl mx-auto p-4 md:p-6">
+    <!-- Header -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
+      <div class="flex items-center gap-3">
+        <div class="p-2 rounded-xl bg-emerald-100 text-emerald-700">
+          <span aria-hidden="true">🧩</span>
+        </div>
+        <div>
+          <h1 class="text-2xl md:text-3xl font-bold">Học Máy Tính: Kéo & Thả</h1>
+          <p class="text-slate-600" data-i18n="subtitle">Chơi mà học cho trẻ 6–12 tuổi</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <!-- Language -->
+        <label class="text-sm text-slate-600" for="langSel" data-i18n="language">Ngôn ngữ</label>
+        <select id="langSel" class="focus-ring rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          <option value="vi">Tiếng Việt</option>
+          <option value="en">English</option>
+        </select>
+        <!-- Sound -->
+        <button id="soundToggle" class="focus-ring rounded-lg bg-white border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50 transition">
+          🔊 <span data-i18n="sound_on">Âm thanh bật</span>
+        </button>
+        <!-- Teacher Mode -->
+        <label class="inline-flex items-center gap-2 bg-white border border-slate-300 rounded-lg ps-3 pe-3 py-2 cursor-pointer">
+          <input id="teacherToggle" type="checkbox" class="accent-emerald-500">
+          <span class="text-sm" data-i18n="teacher_mode">Chế độ giáo viên</span>
+        </label>
+      </div>
+    </header>
+
+    <!-- Toolbar -->
+    <section class="bg-white/80 backdrop-blur border border-slate-200 rounded-2xl p-4 md:p-5 shadow-sm mb-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex items-center gap-2">
+          <div class="inline-flex bg-slate-100 rounded-xl p-1">
+            <button id="tabComputer" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white shadow-sm" data-mode="computer">🖥️ <span data-i18n="mode_computer">Máy tính</span></button>
+            <button id="tabParts" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-800" data-mode="parts">🧱 <span data-i18n="mode_parts">Bộ phận</span></button>
+          </div>
+          <div class="relative">
+            <label for="lessonSel" class="sr-only" data-i18n="lesson">Bài học</label>
+            <select id="lessonSel" class="focus-ring rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+              <!-- Populated dynamically -->
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="hintBtn" class="focus-ring rounded-xl bg-amber-100 text-amber-900 px-3 py-2 text-sm font-semibold hover:bg-amber-200 transition">
+              💡 <span data-i18n="hint">Gợi ý</span> (<span id="hintsLeft">3</span>)
+            </button>
+            <input id="jsonFile" type="file" accept=".json" class="hidden" />
+            <button id="importBtn" class="focus-ring rounded-xl bg-indigo-100 text-indigo-900 px-3 py-2 text-sm font-semibold hover:bg-indigo-200 transition">
+              ⬆️ <span data-i18n="import_json">Nhập JSON</span>
+            </button>
+            <button id="exportBtn" class="focus-ring rounded-xl bg-emerald-100 text-emerald-900 px-3 py-2 text-sm font-semibold hover:bg-emerald-200 transition">
+              ⬇️ <span data-i18n="export_result">Xuất kết quả</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="px-3 py-2 bg-emerald-50 text-emerald-900 rounded-xl border border-emerald-200">
+            🏆 <span data-i18n="score">Điểm</span>:
+            <span id="score">0</span> /
+            <span id="maxScore">0</span>
+          </div>
+          <div class="px-3 py-2 bg-sky-50 text-sky-900 rounded-xl border border-sky-200">
+            ⏱️ <span data-i18n="time">Thời gian</span>:
+            <span id="timer">00:00</span>
+          </div>
+          <div class="px-3 py-2 bg-fuchsia-50 text-fuchsia-900 rounded-xl border border-fuchsia-200 hidden" id="badgesWrap">
+            🥇 <span data-i18n="badges">Huy hiệu</span>: <span id="badgesText">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Play Area -->
+    <main class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+      <!-- Left: Inventory -->
+      <aside class="lg:col-span-2 bg-white/80 backdrop-blur border border-slate-200 rounded-2xl p-4 md:p-5 shadow-sm">
+        <h2 class="text-lg font-semibold mb-3" data-i18n="inventory">Kho thẻ</h2>
+        <div id="inventory" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <!-- Items injected -->
+        </div>
+      </aside>
+
+      <!-- Right: Board -->
+      <section class="lg:col-span-3 bg-white/80 backdrop-blur border border-slate-200 rounded-2xl p-4 md:p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 id="lessonTitle" class="text-lg font-semibold">—</h2>
+          <div id="teacherHelp" class="hidden text-sm text-slate-600">
+            👀 <span data-i18n="answers_shown">Hiển thị đáp án</span>
+          </div>
+        </div>
+        <div class="board dots">
+          <div id="boardInner" class="board-inner">
+            <!-- Zones and background drawn here -->
+            <div id="pcDecor" class="absolute inset-3 rounded-2xl pointer-events-none" aria-hidden="true"></div>
+          </div>
+        </div>
+        <div id="hintPanel" class="mt-3 hidden bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm"></div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <button id="resetBtn" class="focus-ring rounded-xl bg-slate-100 text-slate-800 px-4 py-2 font-semibold hover:bg-slate-200 transition">🔄 <span data-i18n="reset">Làm lại</span></button>
+        <button id="nextBtn" class="focus-ring rounded-xl bg-emerald-600 text-white px-4 py-2 font-semibold hover:bg-emerald-700 transition">➡️ <span data-i18n="next">Tiếp bài</span></button>
+        <a href="#" class="text-sky-700 hover:underline text-sm" id="helpLink" data-i18n="help">Trợ giúp</a>
+      </div>
+      <div class="text-xs text-slate-500">
+        <span data-i18n="disclaimer">Bản demo chạy tại chỗ. Dữ liệu và tiến độ lưu trên thiết bị của bạn.</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Sounds (created via WebAudio friendly beeps to avoid external files) -->
+  <script>
+    // Simple tone generator with WebAudio; toggle-able
+    const AudioKit = (() => {
+      let ctx = null, enabled = true;
+      function ensure() { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+      function tone(freq=880, dur=0.12, type="sine", vol=0.2, decay=0.06){
+        if(!enabled) return;
+        try {
+          ensure();
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.type = type; o.frequency.value = freq;
+          g.gain.value = vol;
+          o.connect(g); g.connect(ctx.destination);
+          o.start();
+          g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + Math.max(0.01, dur - decay));
+          o.stop(ctx.currentTime + dur);
+        } catch {}
+      }
+      return {
+        enable(v){ enabled = v; },
+        correct(){ tone(880, 0.15, "triangle", 0.25); setTimeout(()=>tone(1320, 0.1, "triangle", 0.18), 120); },
+        wrong(){ tone(220, 0.18, "sawtooth", 0.22); },
+        reward(){ tone(660, 0.12, "square", 0.22); setTimeout(()=>tone(880,0.12,"square",0.2),110); setTimeout(()=>tone(1180,0.12,"square",0.18),220); }
+      };
+    })();
+  </script>
+
+  <script>
+    // i18n dictionaries
+    const I18N = {
+      vi: {
+        subtitle: "Chơi mà học cho trẻ 6–12 tuổi",
+        language: "Ngôn ngữ",
+        sound_on: "Âm thanh bật",
+        sound_off: "Âm thanh tắt",
+        teacher_mode: "Chế độ giáo viên",
+        mode_computer: "Máy tính",
+        mode_parts: "Bộ phận",
+        lesson: "Bài học",
+        hint: "Gợi ý",
+        import_json: "Nhập JSON",
+        export_result: "Xuất kết quả",
+        score: "Điểm",
+        time: "Thời gian",
+        badges: "Huy hiệu",
+        inventory: "Kho thẻ",
+        answers_shown: "Hiển thị đáp án",
+        reset: "Làm lại",
+        next: "Tiếp bài",
+        help: "Trợ giúp",
+        disclaimer: "Bản demo chạy tại chỗ. Dữ liệu và tiến độ lưu trên thiết bị của bạn.",
+        hint_used: "Đã dùng gợi ý! Điểm sẽ giảm 10%.",
+        great: "Tuyệt vời!",
+        correct_placed: "Đúng rồi!",
+        try_again: "Chưa đúng, thử lại nhé!",
+        finished: "Hoàn thành bài!",
+        no_more_hints: "Hết gợi ý rồi!",
+        teacher_on: "Chế độ giáo viên đã bật.",
+        teacher_off: "Chế độ giáo viên đã tắt.",
+        sample_help: "Kéo thẻ bên trái và thả vào vị trí phù hợp bên phải."
+      },
+      en: {
+        subtitle: "Play and learn for kids 6–12",
+        language: "Language",
+        sound_on: "Sound on",
+        sound_off: "Sound off",
+        teacher_mode: "Teacher mode",
+        mode_computer: "Computer",
+        mode_parts: "Parts",
+        lesson: "Lesson",
+        hint: "Hint",
+        import_json: "Import JSON",
+        export_result: "Export result",
+        score: "Score",
+        time: "Time",
+        badges: "Badges",
+        inventory: "Inventory",
+        answers_shown: "Answers shown",
+        reset: "Reset",
+        next: "Next",
+        help: "Help",
+        disclaimer: "Demo runs locally. Data and progress are stored on your device.",
+        hint_used: "Hint used! Score will be reduced by 10%.",
+        great: "Great!",
+        correct_placed: "Correct!",
+        try_again: "Not quite, try again!",
+        finished: "Lesson complete!",
+        no_more_hints: "No more hints!",
+        teacher_on: "Teacher mode is on.",
+        teacher_off: "Teacher mode is off.",
+        sample_help: "Drag items from the left and drop into the correct spot."
+      }
+    };
+
+    // Sample lessons (minimal set)
+    const SAMPLE_LESSONS = {
+      computer: [
+        {
+          version: "1.0",
+          locale: "vi",
+          mode: "computer",
+          title: "Kết nối Thiết bị Ngoại vi",
+          timeLimitSec: 120,
+          hints: [
+            "Chuột và bàn phím thường đặt gần người dùng.",
+            "Màn hình nối với thùng máy bằng cáp.",
+            "Webcam ở trên màn hình."
+          ],
+          canvas: {
+            width: 900, height: 600,
+            background: "", // left empty; we draw with CSS
+            zones: [
+              { id:"zone-monitor", label:"Màn hình", x:520, y:90,  w:280, h:180, accepts:["monitor"], maxItems:1 },
+              { id:"zone-keyb",    label:"Bàn phím", x:550, y:300, w:240, h:60,  accepts:["keyboard"], maxItems:1 },
+              { id:"zone-mouse",   label:"Chuột",   x:820, y:320, w:60,  h:60,  accepts:["mouse"], maxItems:1 },
+              { id:"zone-speaker", label:"Loa",     x:480, y:90,  w:30,  h:120, accepts:["speaker"], maxItems:1 },
+              { id:"zone-webcam",  label:"Webcam",  x:640, y:60,  w:40,  h:30,  accepts:["webcam"], maxItems:1 },
+              { id:"zone-power",   label:"Nguồn",   x:460, y:380, w:90,  h:70,  accepts:["power"], maxItems:1 }
+            ]
+          },
+          items: [
+            { id:"monitor", name:"Màn hình", desc:"Hiển thị hình ảnh.", hint:"Mắt nhìn vào đây nè!", icon:"🖥️" },
+            { id:"keyboard", name:"Bàn phím", desc:"Nhập văn bản.", hint:"Nơi gõ chữ.", icon:"⌨️" },
+            { id:"mouse", name:"Chuột", desc:"Điều khiển con trỏ.", hint:"Thường ở bên phải.", icon:"🖱️" },
+            { id:"speaker", name:"Loa", desc:"Phát âm thanh.", hint:"Đặt cạnh màn hình.", icon:"🔈" },
+            { id:"webcam", name:"Webcam", desc:"Ghi hình.", hint:"Trên màn hình.", icon:"📷" },
+            { id:"power", name:"Cáp nguồn", desc:"Cấp điện.", hint:"Gần thùng máy.", icon:"🔌" }
+          ],
+          rules: { // map item -> zone id
+            monitor:"zone-monitor",
+            keyboard:"zone-keyb",
+            mouse:"zone-mouse",
+            speaker:"zone-speaker",
+            webcam:"zone-webcam",
+            power:"zone-power"
+          }
+        }
+      ],
+      parts: [
+        {
+          version: "1.0",
+          locale: "vi",
+          mode: "parts",
+          title: "Lắp Ráp Thùng Máy Cơ Bản",
+          timeLimitSec: 150,
+          hints: [
+            "CPU nằm trên mainboard.",
+            "RAM cắm gần CPU.",
+            "Nguồn điện (PSU) ở đáy hoặc đỉnh case."
+          ],
+          canvas: {
+            width: 900, height: 600,
+            background: "",
+            zones: [
+              { id:"zone-case",  label:"Case",     x:480, y:60,  w:360, h:480, accepts:["case"],   maxItems:1 },
+              { id:"zone-mobo",  label:"Mainboard",x:520, y:100, w:280, h:380, accepts:["mobo"],   maxItems:1 },
+              { id:"zone-cpu",   label:"CPU",      x:640, y:180, w:60,  h:60,  accepts:["cpu"],    maxItems:1 },
+              { id:"zone-ram",   label:"RAM",      x:720, y:180, w:60,  h:140, accepts:["ram"],    maxItems:1 },
+              { id:"zone-gpu",   label:"GPU",      x:520, y:320, w:220, h:60,  accepts:["gpu"],    maxItems:1 },
+              { id:"zone-ssd",   label:"SSD",      x:760, y:380, w:60,  h:30,  accepts:["ssd"],    maxItems:1 },
+              { id:"zone-psu",   label:"PSU",      x:520, y:460, w:120, h:50,  accepts:["psu"],    maxItems:1 },
+              { id:"zone-fan",   label:"Quạt",     x:840, y:120, w:40,  h:40,  accepts:["fan"],    maxItems:1 }
+            ]
+          },
+          items: [
+            { id:"case", name:"Case", desc:"Vỏ máy.", hint:"Khung ngoài lớn.", icon:"🧰" },
+            { id:"mobo", name:"Mainboard", desc:"Bo mạch chủ.", hint:"Nằm trong case.", icon:"🟩" },
+            { id:"cpu", name:"CPU", desc:"Bộ não.", hint:"Trên mainboard.", icon:"🧠" },
+            { id:"ram", name:"RAM", desc:"Bộ nhớ tạm.", hint:"Thanh dài gần CPU.", icon:"🧪" },
+            { id:"gpu", name:"GPU", desc:"Xử lý đồ họa.", hint:"Khe ngang dài.", icon:"🎮" },
+            { id:"ssd", name:"SSD", desc:"Lưu trữ.", hint:"Khối nhỏ, gọn.", icon:"💾" },
+            { id:"psu", name:"PSU", desc:"Nguồn điện.", hint:"Khối nặng, có quạt.", icon:"🔋" },
+            { id:"fan", name:"Quạt", desc:"Làm mát.", hint:"Gần mặt thoáng.", icon:"🌀" }
+          ],
+          rules: {
+            case:"zone-case",
+            mobo:"zone-mobo",
+            cpu:"zone-cpu",
+            ram:"zone-ram",
+            gpu:"zone-gpu",
+            ssd:"zone-ssd",
+            psu:"zone-psu",
+            fan:"zone-fan"
+          }
+        }
+      ]
+    };
+
+    // Local storage helpers
+    const storage = {
+      get(k, def){ try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def; } catch { return def; } },
+      set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+    };
+
+    // State
+    const state = {
+      lang: "vi",
+      mode: "computer",
+      lessons: JSON.parse(JSON.stringify(SAMPLE_LESSONS)),
+      lessonIndex: 0,
+      placed: {}, // itemId -> zoneId
+      score: 0,
+      maxScore: 0,
+      timeLeft: 0,
+      timerId: null,
+      hintsLeft: 3,
+      hintsUsed: 0,
+      teacher: false,
+      sound: true,
+      startedAt: null,
+      mistakes: 0,
+      finished: false
+    };
+
+    // Utilities
+    const $ = (sel, root=document) => root.querySelector(sel);
+    const $$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
+    const t = (k) => (I18N[state.lang]?.[k] ?? I18N.vi[k] ?? k);
+    const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+    function formatTime(sec){
+      const m = Math.floor(sec/60).toString().padStart(2,"0");
+      const s = Math.floor(sec%60).toString().padStart(2,"0");
+      return `${m}:${s}`;
+    }
+
+    // Render i18n static texts
+    function applyI18N(){
+      $$("[data-i18n]").forEach(el => {
+        const key = el.dataset.i18n;
+        el.textContent = t(key);
+      });
+      $("#soundToggle span").textContent = state.sound ? t("sound_on") : t("sound_off");
+      // Update tab labels
+      $("#tabComputer span").textContent = t("mode_computer");
+      $("#tabParts span").textContent = t("mode_parts");
+    }
+
+    // Lessons loading
+    function currentLessons(){
+      return state.mode === "computer" ? state.lessons.computer : state.lessons.parts;
+    }
+    function currentLesson(){
+      return currentLessons()[state.lessonIndex];
+    }
+
+    function buildLessonOptions(){
+      const sel = $("#lessonSel");
+      sel.innerHTML = "";
+      currentLessons().forEach((l, i)=>{
+        const opt = document.createElement("option");
+        opt.value = i; opt.textContent = `${i+1}. ${l.title}`;
+        sel.appendChild(opt);
+      });
+      sel.value = state.lessonIndex;
+    }
+
+    // Board layout and scaling
+    function getScale(){
+      const box = $("#boardInner").getBoundingClientRect();
+      const lesson = currentLesson();
+      const sx = box.width / lesson.canvas.width;
+      const sy = box.height / lesson.canvas.height;
+      return {sx, sy};
+    }
+
+    // Render zones
+    function renderZones(){
+      const inner = $("#boardInner");
+      // Clear all but decor
+      inner.querySelectorAll(".zone").forEach(z=>z.remove());
+      const lesson = currentLesson();
+      const { sx, sy } = getScale();
+      lesson.canvas.zones.forEach(z=>{
+        const el = document.createElement("div");
+        el.className = "zone absolute border-2 border-slate-300 rounded-xl bg-white/60 hover:bg-white/80 transition p-2";
+        el.style.left = `${z.x * sx}px`;
+        el.style.top = `${z.y * sy}px`;
+        el.style.width = `${z.w * sx}px`;
+        el.style.height = `${z.h * sy}px`;
+        el.dataset.zoneId = z.id;
+        el.dataset.accepts = JSON.stringify(z.accepts||[]);
+        el.dataset.maxItems = z.maxItems || 1;
+        el.setAttribute("role","group");
+        el.setAttribute("aria-label", z.label);
+        // Label
+        const lab = document.createElement("div");
+        lab.className = "text-[12px] text-slate-700 bg-white/80 rounded-md inline-block px-2 py-1 shadow-sm";
+        lab.textContent = z.label;
+        el.appendChild(lab);
+
+        // Teacher answer marker
+        const ans = document.createElement("div");
+        ans.className = "answer hidden text-xs text-emerald-700 mt-1";
+        ans.textContent = "✓ " + (Object.entries(currentLesson().rules||{}).find(([it, zid]) => zid === z.id)?.[0] || "");
+        el.appendChild(ans);
+
+        inner.appendChild(el);
+      });
+      drawDecor();
+      updateTeacherOverlay();
+    }
+
+    // Decorative PC/Case outlines (no external images)
+    function drawDecor(){
+      const d = $("#pcDecor");
+      const lesson = currentLesson();
+      const { sx, sy } = getScale();
+      const w = $("#boardInner").clientWidth;
+      const h = $("#boardInner").clientHeight;
+      const isComputer = lesson.mode === "computer";
+
+      d.innerHTML = "";
+      // Simple SVG illustration
+      const svgNS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("width", w); svg.setAttribute("height", h);
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+
+      if (isComputer) {
+        // Desk and monitor stand
+        const desk = document.createElementNS(svgNS, "rect");
+        desk.setAttribute("x", w*0.05); desk.setAttribute("y", h*0.8);
+        desk.setAttribute("width", w*0.9); desk.setAttribute("height", h*0.12);
+        desk.setAttribute("rx", 14);
+        desk.setAttribute("fill", "#fde68a");
+        desk.setAttribute("opacity", "0.6");
+        svg.appendChild(desk);
+
+        const tower = document.createElementNS(svgNS, "rect");
+        tower.setAttribute("x", w*0.45); tower.setAttribute("y", h*0.6);
+        tower.setAttribute("width", w*0.1); tower.setAttribute("height", h*0.18);
+        tower.setAttribute("rx", 10);
+        tower.setAttribute("fill", "#c7d2fe");
+        tower.setAttribute("opacity", "0.5");
+        svg.appendChild(tower);
+      } else {
+        // Case silhouette
+        const caseRect = document.createElementNS(svgNS, "rect");
+        caseRect.setAttribute("x", w*0.48); caseRect.setAttribute("y", h*0.1);
+        caseRect.setAttribute("width", w*0.4); caseRect.setAttribute("height", h*0.78);
+        caseRect.setAttribute("rx", 18);
+        caseRect.setAttribute("fill", "#d1fae5");
+        caseRect.setAttribute("opacity","0.5");
+        svg.appendChild(caseRect);
+
+        // Mobo area
+        const moboRect = document.createElementNS(svgNS, "rect");
+        moboRect.setAttribute("x", w*0.52); moboRect.setAttribute("y", h*0.16);
+        moboRect.setAttribute("width", w*0.32); moboRect.setAttribute("height", h*0.62);
+        moboRect.setAttribute("rx", 10);
+        moboRect.setAttribute("fill", "#bfdbfe");
+        moboRect.setAttribute("opacity","0.45");
+        svg.appendChild(moboRect);
+      }
+      d.appendChild(svg);
+    }
+
+    // Render inventory items
+    function renderInventory(){
+      const inv = $("#inventory");
+      inv.innerHTML = "";
+      const lesson = currentLesson();
+
+      // Build max score
+      state.maxScore = (lesson.items?.length || 0) * 100;
+      $("#maxScore").textContent = state.maxScore;
+
+      lesson.items.forEach(it=>{
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "item-card focus-ring text-left bg-white border border-slate-200 rounded-xl p-3 shadow-sm hover:shadow transition flex flex-col gap-2";
+        card.setAttribute("data-item-id", it.id);
+        card.setAttribute("draggable", "true");
+        card.setAttribute("aria-label", `${it.name}: ${it.desc}`);
+        card.setAttribute("tabindex", "0");
+
+        // Visuals
+        const top = document.createElement("div");
+        top.className = "flex items-center justify-between";
+        const icon = document.createElement("div");
+        icon.className = "text-2xl";
+        icon.textContent = it.icon || "🔧";
+        const name = document.createElement("div");
+        name.className = "font-semibold";
+        name.textContent = it.name;
+        top.append(icon, name);
+
+        const desc = document.createElement("div");
+        desc.className = "text-slate-600 text-sm";
+        desc.textContent = it.desc;
+
+        const pill = document.createElement("div");
+        pill.className = "text-[11px] text-slate-500 bg-slate-100 rounded-md px-2 py-1 inline-block";
+        pill.textContent = it.id;
+
+        card.append(top, desc, pill);
+        inv.appendChild(card);
+      });
+
+      // Apply drag handlers
+      attachDnD();
+    }
+
+    // Keyboard navigation support
+    let kb = { selectedItemId: null, zoneIndex: 0 };
+    function focusZoneByIndex(i){
+      const zones = $$(".zone");
+      if (!zones.length) return;
+      kb.zoneIndex = (i + zones.length) % zones.length;
+      zones[kb.zoneIndex].focus?.();
+      zones[kb.zoneIndex].classList.add("glow");
+      setTimeout(()=>zones[kb.zoneIndex]?.classList.remove("glow"), 300);
+    }
+
+    // DnD with pointer and mouse, plus keyboard
+    function attachDnD(){
+      // Make zones focusable
+      $$(".zone").forEach(z => z.setAttribute("tabindex","0"));
+
+      // Drag with HTML5 DnD for simplicity
+      $$(".item-card").forEach(card=>{
+        card.addEventListener("dragstart", (e)=>{
+          e.dataTransfer.setData("text/plain", card.dataset.itemId);
+          card.classList.add("drag-shadow");
+        });
+        card.addEventListener("dragend", ()=>{
+          card.classList.remove("drag-shadow");
+        });
+        // Keyboard: select item
+        card.addEventListener("keydown", (e)=>{
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            kb.selectedItemId = card.dataset.itemId;
+            card.classList.add("glow");
+            setTimeout(()=>card.classList.remove("glow"), 400);
+            focusZoneByIndex(0);
+          }
+        });
+      });
+
+      $$(".zone").forEach(zone=>{
+        zone.addEventListener("dragover", (e)=>{ e.preventDefault(); });
+        zone.addEventListener("drop", (e)=>{
+          e.preventDefault();
+          const itemId = e.dataTransfer.getData("text/plain");
+          handleDrop(itemId, zone.dataset.zoneId);
+        });
+        // Keyboard dropping
+        zone.addEventListener("keydown", (e)=>{
+          if (!kb.selectedItemId) return;
+          const zones = $$(".zone");
+          const step = (dx,dy)=>{ focusZoneByIndex(kb.zoneIndex + dx + dy*1); };
+
+          switch(e.key){
+            case "Enter":
+            case " ":
+              e.preventDefault();
+              handleDrop(kb.selectedItemId, zone.dataset.zoneId);
+              kb.selectedItemId = null;
+              break;
+            case "ArrowRight": e.preventDefault(); focusZoneByIndex(kb.zoneIndex+1); break;
+            case "ArrowLeft":  e.preventDefault(); focusZoneByIndex(kb.zoneIndex-1); break;
+            case "ArrowUp":    e.preventDefault(); focusZoneByIndex(kb.zoneIndex-1); break;
+            case "ArrowDown":  e.preventDefault(); focusZoneByIndex(kb.zoneIndex+1); break;
+          }
+        });
+      });
+    }
+
+    // Drop logic
+    function handleDrop(itemId, zoneId){
+      const lesson = currentLesson();
+      if (!itemId) return;
+      const correctZone = (lesson.rules||{})[itemId];
+      const isCorrect = correctZone === zoneId;
+      const zoneEl = $(`.zone[data-zone-id="${zoneId}"]`);
+
+      // Check capacity
+      const currentPlaced = Object.values(state.placed).filter(z=>z===zoneId).length;
+      const maxItems = parseInt(zoneEl?.dataset.maxItems || "1", 10);
+      if (currentPlaced >= maxItems && !state.teacher) {
+        zoneEl.classList.add("shake");
+        setTimeout(()=>zoneEl.classList.remove("shake"), 250);
+        AudioKit.wrong();
+        state.mistakes++;
+        return;
+      }
+
+      if (isCorrect || state.teacher) {
+        // Place item
+        state.placed[itemId] = zoneId;
+        updateScore(true);
+        flashZone(zoneId, true);
+        placeBadge(itemId, zoneId);
+        removeFromInventory(itemId);
+        AudioKit.correct();
+
+        // Reward when fully complete
+        if (isLessonComplete()) {
+          finishLesson();
+        }
+      } else {
+        updateScore(false);
+        flashZone(zoneId, false);
+        AudioKit.wrong();
+        state.mistakes++;
+        showHintSoft(itemId);
+      }
+      saveProgress();
+    }
+
+    function placeBadge(itemId, zoneId){
+      const zone = $(`.zone[data-zone-id="${zoneId}"]`);
+      if (!zone) return;
+      const lesson = currentLesson();
+      const item = (lesson.items||[]).find(i=>i.id===itemId);
+      const tag = document.createElement("div");
+      tag.className = "mt-1 inline-flex items-center gap-1 text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md px-2 py-1 pop-in";
+      tag.textContent = `${item?.icon || "🔧"} ${item?.name || itemId}`;
+      zone.appendChild(tag);
+      zone.classList.add("zone-correct");
+      setTimeout(()=>zone.classList.remove("zone-correct"), 500);
+    }
+
+    function removeFromInventory(itemId){
+      const card = $(`.item-card[data-item-id="${itemId}"]`);
+      card?.parentElement?.removeChild(card);
+    }
+
+    function isLessonComplete(){
+      const lesson = currentLesson();
+      const total = lesson.items?.length || 0;
+      const placedCount = Object.keys(state.placed).length;
+      return placedCount >= total;
+    }
+
+    function flashZone(zoneId, ok){
+      const z = $(`.zone[data-zone-id="${zoneId}"]`);
+      if (!z) return;
+      z.classList.add(ok ? "zone-correct" : "shake");
+      setTimeout(()=>z.classList.remove(ok ? "zone-correct" : "shake"), ok ? 500 : 250);
+    }
+
+    function updateScore(correct){
+      const lesson = currentLesson();
+      if (correct === true) {
+        state.score += 100;
+      } else if (correct === false) {
+        // No negative score, just no gain
+      }
+      $("#score").textContent = state.score;
+    }
+
+    // Hints
+    function showHintSoft(itemId){
+      const lesson = currentLesson();
+      const item = lesson.items?.find(i=>i.id===itemId);
+      const text = item?.hint || (lesson.hints?.[Math.min(state.hintsUsed, (lesson.hints?.length||1)-1)] || "");
+      if (!text) return;
+      const panel = $("#hintPanel");
+      panel.textContent = text;
+      panel.classList.remove("hidden");
+      setTimeout(()=>panel.classList.add("hidden"), 2500);
+    }
+
+    function useHint(){
+      if (state.hintsLeft <= 0) {
+        toast(t("no_more_hints"));
+        return;
+      }
+      state.hintsLeft--;
+      state.hintsUsed++;
+      $("#hintsLeft").textContent = state.hintsLeft;
+      toast(t("hint_used"));
+      // Reveal one correct mapping (that isn't placed yet)
+      const lesson = currentLesson();
+      const remaining = lesson.items.filter(i=>!state.placed[i.id]);
+      if (!remaining.length) return;
+      const reveal = remaining[0];
+      const zoneId = lesson.rules[reveal.id];
+      const z = $(`.zone[data-zone-id="${zoneId}"]`);
+      z?.classList.add("glow");
+      setTimeout(()=>z?.classList.remove("glow"), 1200);
+
+      // Score penalty 10% of max
+      const penalty = Math.round(state.maxScore * 0.10);
+      state.score = clamp(state.score - penalty, 0, state.maxScore);
+      $("#score").textContent = state.score;
+    }
+
+    // Timer
+    function startTimer(){
+      clearInterval(state.timerId);
+      const lesson = currentLesson();
+      state.timeLeft = lesson.timeLimitSec || 0;
+      $("#timer").textContent = formatTime(state.timeLeft);
+      state.timerId = setInterval(()=>{
+        state.timeLeft--;
+        $("#timer").textContent = formatTime(Math.max(0, state.timeLeft));
+        if (state.timeLeft <= 0) {
+          clearInterval(state.timerId);
+          finishLesson(true);
+        }
+      }, 1000);
+    }
+
+    // Finish
+    function finishLesson(timeUp=false){
+      if (state.finished) return;
+      state.finished = true;
+      clearInterval(state.timerId);
+
+      // Reward sound
+      AudioKit.reward();
+
+      // Badges (simple)
+      const badges = [];
+      if (!timeUp) badges.push("⏱️");
+      if (state.mistakes === 0) badges.push("🌟");
+      if (state.hintsUsed === 0) badges.push("🧠");
+      const wrap = $("#badgesWrap");
+      $("#badgesText").textContent = badges.join(" ");
+      wrap.classList.toggle("hidden", badges.length===0);
+
+      toast(`${t("finished")} ${t("great")} 🥳`);
+
+      // Save best score
+      const key = `best_${state.mode}_${state.lessonIndex}`;
+      const best = storage.get(key, 0);
+      storage.set(key, Math.max(best, state.score));
+
+      // Completed count
+      const doneKey = `done_count_${state.mode}`;
+      const cnt = storage.get(doneKey, 0) + 1;
+      storage.set(doneKey, cnt);
+    }
+
+    // Teacher overlay
+    function updateTeacherOverlay(){
+      const show = state.teacher;
+      $("#teacherHelp").classList.toggle("hidden", !show);
+      $$(".zone .answer").forEach(a=>a.classList.toggle("hidden", !show));
+    }
+
+    // Progress save snapshot
+    function saveProgress(){
+      const snap = {
+        mode: state.mode,
+        lessonIndex: state.lessonIndex,
+        placed: state.placed,
+        score: state.score,
+        hintsUsed: state.hintsUsed,
+        mistakes: state.mistakes,
+        timeSpent: (Date.now() - (state.startedAt||Date.now()))/1000
+      };
+      storage.set("last_session", snap);
+    }
+
+    // Export result
+    function exportResult(){
+      const lesson = currentLesson();
+      const result = {
+        version: "1.0",
+        mode: state.mode,
+        lessonTitle: lesson.title,
+        timeLimitSec: lesson.timeLimitSec,
+        score: state.score,
+        maxScore: state.maxScore,
+        hintsUsed: state.hintsUsed,
+        mistakes: state.mistakes,
+        placed: state.placed,
+        finished: state.finished,
+        timestamp: new Date().toISOString()
+      };
+      const blob = new Blob([JSON.stringify(result, null, 2)], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `result_${state.mode}_${state.lessonIndex+1}.json`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 0);
+    }
+
+    // Import JSON lessons
+    function importJSON(files){
+      const file = files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e)=>{
+        try {
+          const data = JSON.parse(e.target.result);
+          // Accept single lesson or bundle
+          if (Array.isArray(data)) {
+            // Assume same mode as current
+            if (state.mode === "computer") state.lessons.computer = data;
+            else state.lessons.parts = data;
+          } else if (data.mode === "computer" || data.mode === "parts") {
+            state.lessons[data.mode === "computer" ? "computer":"parts"] = [data];
+            state.mode = data.mode;
+            selectTabByMode();
+          } else if (data.computer || data.parts) {
+            if (data.computer) state.lessons.computer = data.computer;
+            if (data.parts) state.lessons.parts = data.parts;
+          } else {
+            alert("JSON không đúng định dạng tối thiểu.");
+            return;
+          }
+          state.lessonIndex = 0;
+          buildLessonOptions();
+          loadLesson();
+          toast("Đã nhập JSON!");
+        } catch {
+          alert("Không thể đọc JSON.");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // UI helpers
+    function toast(msg){
+      const n = document.createElement("div");
+      n.className = "fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2 rounded-xl shadow-lg pop-in z-50";
+      n.textContent = msg;
+      document.body.appendChild(n);
+      setTimeout(()=>n.remove(), 2000);
+    }
+
+    // Load lesson fresh
+    function loadLesson(){
+      state.placed = {};
+      state.score = 0;
+      state.hintsLeft = 3;
+      state.hintsUsed = 0;
+      state.mistakes = 0;
+      state.finished = false;
+      $("#hintsLeft").textContent = state.hintsLeft;
+
+      const lesson = currentLesson();
+      $("#lessonTitle").textContent = lesson.title || "—";
+      $("#timer").textContent = formatTime(lesson.timeLimitSec || 0);
+
+      renderZones();
+      renderInventory();
+      startTimer();
+      saveProgress();
+    }
+
+    function selectTabByMode(){
+      const c = $("#tabComputer");
+      const p = $("#tabParts");
+      if (state.mode === "computer") {
+        c.className = "tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white shadow-sm";
+        p.className = "tab-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-800";
+      } else {
+        p.className = "tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white shadow-sm";
+        c.className = "tab-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-800";
+      }
+    }
+
+    // Event wiring
+    window.addEventListener("resize", ()=>{
+      // Re-render zones to fit scaling
+      renderZones();
+    });
+
+    document.addEventListener("DOMContentLoaded", ()=>{
+      // Restore language
+      state.lang = storage.get("lang", "vi");
+      $("#langSel").value = state.lang;
+      applyI18N();
+
+      // Restore sound
+      state.sound = storage.get("sound", true);
+      AudioKit.enable(state.sound);
+      $("#soundToggle span").textContent = state.sound ? t("sound_on") : t("sound_off");
+
+      // Default mode
+      state.mode = storage.get("mode", "computer");
+      selectTabByMode();
+
+      // Build lesson list and load
+      buildLessonOptions();
+      loadLesson();
+
+      // Handlers
+      $("#langSel").addEventListener("change", (e)=>{
+        state.lang = e.target.value;
+        storage.set("lang", state.lang);
+        applyI18N();
+        toast(state.lang==="vi"?"Đã đổi ngôn ngữ":"Language changed");
+      });
+
+      $("#soundToggle").addEventListener("click", ()=>{
+        state.sound = !state.sound;
+        storage.set("sound", state.sound);
+        AudioKit.enable(state.sound);
+        $("#soundToggle span").textContent = state.sound ? t("sound_on") : t("sound_off");
+      });
+
+      $("#teacherToggle").addEventListener("change", (e)=>{
+        state.teacher = e.target.checked;
+        storage.set("teacher", state.teacher);
+        updateTeacherOverlay();
+        toast(state.teacher ? t("teacher_on") : t("teacher_off"));
+      });
+      // Persist teacher initial
+      state.teacher = storage.get("teacher", false);
+      $("#teacherToggle").checked = state.teacher;
+      updateTeacherOverlay();
+
+      $("#tabComputer").addEventListener("click", ()=>{
+        state.mode = "computer";
+        storage.set("mode", state.mode);
+        selectTabByMode();
+        state.lessonIndex = 0;
+        buildLessonOptions();
+        loadLesson();
+      });
+      $("#tabParts").addEventListener("click", ()=>{
+        state.mode = "parts";
+        storage.set("mode", state.mode);
+        selectTabByMode();
+        state.lessonIndex = 0;
+        buildLessonOptions();
+        loadLesson();
+      });
+
+      $("#lessonSel").addEventListener("change", (e)=>{
+        state.lessonIndex = parseInt(e.target.value, 10) || 0;
+        loadLesson();
+      });
+
+      $("#hintBtn").addEventListener("click", useHint);
+      $("#importBtn").addEventListener("click", ()=>$("#jsonFile").click());
+      $("#jsonFile").addEventListener("change", (e)=>importJSON(e.target.files));
+      $("#exportBtn").addEventListener("click", exportResult);
+
+      $("#resetBtn").addEventListener("click", ()=>{
+        loadLesson();
+        toast("Đã làm lại!");
+      });
+
+      $("#nextBtn").addEventListener("click", ()=>{
+        const list = currentLessons();
+        state.lessonIndex = (state.lessonIndex + 1) % list.length;
+        buildLessonOptions();
+        loadLesson();
+      });
+
+      $("#helpLink").addEventListener("click", (e)=>{
+        e.preventDefault();
+        toast(t("sample_help"));
+      });
+    });
+  </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'97fd2065e24a40b0',t:'MTc1Nzk5MTc2My4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
